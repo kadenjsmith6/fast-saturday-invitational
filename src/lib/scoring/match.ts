@@ -18,6 +18,8 @@ export interface MatchState {
   holesInMatch: number;
   margin: number; // positive = A up
   final: boolean;
+  /** All square at the end of a match that needs a winner, and no playoff result yet. */
+  awaitingPlayoff: boolean;
   result: Side | "halved" | null;
   /** e.g. "2 UP", "3 & 2", "All Square", "Halved" */
   label: string;
@@ -64,13 +66,20 @@ export function computeMatch(
 
   const thru = holes.length;
   const remaining = order.length - thru;
-  const final = closedOut || thru === order.length;
+  const holesDone = closedOut || thru === order.length;
   const leader: Side | null = margin > 0 ? "A" : margin < 0 ? "B" : null;
-  const result: MatchState["result"] = final ? (leader ?? "halved") : null;
+  // A match that needs a winner goes to a playoff when it ends all square.
+  const toPlayoff = holesDone && !leader && !!match.requiresWinner;
+  const playoff = toPlayoff ? (match.playoffWinner ?? null) : null;
+  const final = holesDone && (!toPlayoff || !!playoff);
+  const awaitingPlayoff = toPlayoff && !playoff;
+  const result: MatchState["result"] = !final ? null : (playoff ?? leader ?? "halved");
   const up = Math.abs(margin);
 
   let label: string;
   if (thru === 0) label = "Not started";
+  else if (playoff) label = "Won playoff";
+  else if (awaitingPlayoff) label = "Playoff";
   else if (final && result === "halved") label = "Halved";
   else if (final && remaining > 0) label = `${up} & ${remaining}`;
   else if (final) label = `${up} UP`;
@@ -86,10 +95,12 @@ export function computeMatch(
     holesInMatch: order.length,
     margin,
     final,
+    awaitingPlayoff,
     result,
     label,
     points: award(match, result),
-    projected: thru === 0 ? { A: 0, B: 0 } : award(match, leader ?? "halved"),
+    // While a playoff is pending, show the points as still up for grabs (split).
+    projected: thru === 0 ? { A: 0, B: 0 } : award(match, final ? result : (leader ?? "halved")),
     missing,
   };
 }

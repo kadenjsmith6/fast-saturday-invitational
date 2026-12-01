@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import { Button, Card, Input, Status } from "@/components/ui";
 import { useEventData } from "@/lib/data";
+import { FinalSection } from "./final";
 import { CoursesSection, MatchesSection, PlayersSection, RoundsSection, SettingsSection, TeamsSection } from "./sections";
 
 const ADMIN_PIN = process.env.NEXT_PUBLIC_ADMIN_PIN ?? "7888";
-const TABS = ["Matches", "Players", "Teams", "Rounds", "Courses", "Settings"] as const;
+const TABS = ["Matches", "Final round", "Players", "Teams", "Rounds", "Courses", "Settings"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function AdminPage() {
@@ -77,6 +78,7 @@ export default function AdminPage() {
         ))}
       </div>
       {tab === "Matches" && <MatchesSection data={data} />}
+      {tab === "Final round" && <FinalSection data={data} />}
       {tab === "Players" && <PlayersSection data={data} />}
       {tab === "Teams" && <TeamsSection data={data} />}
       {tab === "Rounds" && <RoundsSection data={data} />}

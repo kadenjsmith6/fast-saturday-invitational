@@ -5,6 +5,7 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  FieldPath,
   onSnapshot,
   setDoc,
   updateDoc,
@@ -14,12 +15,14 @@ import { useEffect, useState } from "react";
 import { db, ensureSignedIn } from "./firebase";
 import {
   DEFAULT_RULES,
+  type CoinFlips,
   type Course,
   type HandicapRules,
   type HoleOutcome,
   type Match,
   type MatchResults,
   type Player,
+  type Side,
   type Team,
 } from "./scoring";
 
@@ -29,7 +32,13 @@ export interface Round {
   date?: string; // yyyy-mm-dd
   courseId: string;
   order: number;
+  /** "team" rounds (1–3) count toward seeding; the "final" round is the flights. Missing = team. */
+  kind?: "team" | "final";
+  /** Player who won the day's closest-to-the-pin contest. */
+  closestToPin?: string;
 }
+
+export const roundKind = (r?: Round) => r?.kind ?? "team";
 
 export interface StoredMatch extends Match {
   results: MatchResults;
@@ -38,6 +47,8 @@ export interface StoredMatch extends Match {
 
 export interface EventSettings {
   rules: HandicapRules;
+  /** Coin flips the commissioner has recorded, keyed by who was tied. */
+  coinFlips: CoinFlips;
 }
 
 /** Live connection state for a collection or doc. */
@@ -79,7 +90,7 @@ export const useMatches = () => useLiveCollection<StoredMatch>("matches");
 
 export function useSettings(): Live<EventSettings> {
   const [state, setState] = useState<Live<EventSettings>>({
-    data: { rules: DEFAULT_RULES },
+    data: { rules: DEFAULT_RULES, coinFlips: {} },
     loading: true,
     error: null,
     pending: false,
@@ -90,7 +101,10 @@ export function useSettings(): Live<EventSettings> {
         doc(db, "config", "event"),
         (snap) =>
           setState({
-            data: { rules: { ...DEFAULT_RULES, ...(snap.data()?.rules ?? {}) } },
+            data: {
+              rules: { ...DEFAULT_RULES, ...(snap.data()?.rules ?? {}) },
+              coinFlips: snap.data()?.coinFlips ?? {},
+            },
             loading: false,
             error: null,
             pending: snap.metadata.hasPendingWrites,
@@ -121,6 +135,7 @@ export function useEventData() {
     rounds: [...rounds.data].sort((a, b) => a.order - b.order),
     matches: [...matches.data].sort((a, b) => a.order - b.order),
     rules: settings.data.rules,
+    coinFlips: settings.data.coinFlips,
     loading: all.some((x) => x.loading),
     error: all.find((x) => x.error)?.error ?? null,
     pending: matches.pending,
@@ -152,6 +167,23 @@ export async function remove(name: "teams" | "players" | "courses" | "rounds" | 
 export async function saveRules(rules: HandicapRules) {
   await ensureSignedIn();
   await setDoc(doc(db, "config", "event"), { rules }, { merge: true });
+}
+
+/** Save a coin flip: the tied players (or teams) in the order they finished, winner first. */
+export async function saveCoinFlip(key: string, order: string[]) {
+  await ensureSignedIn();
+  await setDoc(doc(db, "config", "event"), { coinFlips: { [key]: order } }, { merge: true });
+}
+
+export async function clearCoinFlip(key: string) {
+  await ensureSignedIn();
+  await updateDoc(doc(db, "config", "event"), new FieldPath("coinFlips", key), deleteField());
+}
+
+/** Who won the playoff for a match that can't be halved (the individual championship). */
+export async function setPlayoffWinner(matchId: string, winner: Side | null) {
+  await ensureSignedIn();
+  void updateDoc(doc(db, "matches", matchId), { playoffWinner: winner ?? deleteField() });
 }
 
 /**

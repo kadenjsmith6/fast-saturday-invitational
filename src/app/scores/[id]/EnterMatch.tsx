@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Card, Status, strokeLabel } from "@/components/ui";
-import { setHoleResult, useEventData } from "@/lib/data";
+import { setHoleResult, setPlayoffWinner, useEventData } from "@/lib/data";
 import { computeMatch, FORMAT_LABELS, isTeamFormat, SEGMENT_HOLES, type HoleOutcome, type Side } from "@/lib/scoring";
 
 const first = (name?: string) => (name ?? "?").split(" ")[0];
@@ -93,6 +93,32 @@ export default function EnterMatch() {
       </Card>
 
       <Status error={d.error} pending={d.pending} />
+
+      {match.requiresWinner && (state.awaitingPlayoff || match.playoffWinner) && (
+        <Card className="space-y-2 border-gold">
+          <div className="font-display text-lg gilt">All square — playoff</div>
+          <p className="text-sm text-muted">
+            The individual championship can&apos;t be halved. Whoever wins the playoff takes all {match.points} points
+            and the title. Tap again to clear.
+          </p>
+          <div className="flex gap-2">
+            {(["A", "B"] as Side[]).map((s) => {
+              const on = match.playoffWinner === s;
+              return (
+                <button
+                  key={s}
+                  onClick={() => setPlayoffWinner(match.id, on ? null : s)}
+                  className={`flex-1 rounded-lg py-3 text-sm font-semibold border ${
+                    on ? "bg-pine text-ink ring-2 ring-gold border-transparent" : "bg-field border-line"
+                  }`}
+                >
+                  {short(s)} won
+                </button>
+              );
+            })}
+          </div>
+        </Card>
+      )}
 
       <div className="space-y-2">
         {holes.map((h) => {

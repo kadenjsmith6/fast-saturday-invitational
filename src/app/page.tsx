@@ -30,6 +30,9 @@ export default function Home() {
               Enter scores
             </Link>
           </div>
+          <Link href="/rules" className="inline-block mt-5 text-sm text-muted underline underline-offset-2 hover:text-gold">
+            Official rules
+          </Link>
         </div>
       </section>
     </div>

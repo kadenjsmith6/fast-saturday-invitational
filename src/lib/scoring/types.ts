@@ -63,6 +63,25 @@ export interface Match {
   /** Points awarded for winning the match (a halve splits them). */
   points: number;
   sides: Record<Side, MatchSide>;
+  /** Set on final-round matches: which flight and which stage of its bracket. */
+  final?: FinalInfo;
+  /**
+   * This match can't end halved (the individual championship). If it's all square
+   * after the last hole, it waits for playoffWinner and the winner takes all the points.
+   */
+  requiresWinner?: boolean;
+  playoffWinner?: Side;
+}
+
+/** Final round: the four players seeded N on their teams play a little bracket. */
+export type FinalStage = "front" | "championship" | "consolation";
+
+export interface FinalInfo {
+  /** The seed number shared by everyone in this flight (1 = the championship flight). */
+  flight: number;
+  stage: FinalStage;
+  /** Each side's rank within the flight (1 = best), frozen when the pairings were made. */
+  ranks: Record<Side, number>;
 }
 
 /** What happened on each hole. Only the result is recorded, not the scores. */

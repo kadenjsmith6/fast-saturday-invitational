@@ -4,7 +4,7 @@ import { useState } from "react";
 import MatchCard from "@/components/MatchCard";
 import { Card, Status } from "@/components/ui";
 import { useEventData } from "@/lib/data";
-import { computeMatch, individualStandings, teamStandings } from "@/lib/scoring";
+import { computeTournament } from "@/lib/tournament";
 
 const fmt = (n: number) => (Number.isInteger(n) ? `${n}` : n.toFixed(1));
 
@@ -12,18 +12,10 @@ export default function LeaderboardPage() {
   const d = useEventData();
   const [view, setView] = useState<"teams" | "players">("teams");
 
-  const computed = d.matches
-    .map((m) => {
-      const course = d.coursesById[m.courseId];
-      return course ? { match: m, state: computeMatch(m, course, d.playersById, d.rules, m.results ?? {}) } : null;
-    })
-    .filter((x): x is NonNullable<typeof x> => !!x);
-
-  const teams = teamStandings(
-    d.teams.map((t) => t.id),
-    computed,
-  );
-  const players = individualStandings(computed);
+  const t = computeTournament(d);
+  const computed = t.computed;
+  const teams = t.teamRanking.rows;
+  const players = t.individual;
   const anyLive = computed.some((c) => c.state.thru > 0 && !c.state.final);
 
   return (
@@ -57,21 +49,31 @@ export default function LeaderboardPage() {
             </span>
           </div>
           {teams.length === 0 && <div className="led text-2xl py-2">No teams posted yet</div>}
-          {teams.map((t, i) => (
-            <div key={t.id} className="flex items-center justify-between gap-3 py-1.5">
-              <div className="led text-[28px] sm:text-4xl leading-none truncate min-w-0">
-                <span className="led-dim mr-3">{i + 1}</span>
-                {d.teamsById[t.id]?.name}
+          {teams.map(({ item: team, tiedAbove, decidedBy }, i) => {
+            // A tie shares the position above it until it's broken.
+            const pos = teams.slice(0, i + 1).filter((r) => !r.tiedAbove).length;
+            const tied = tiedAbove || teams[i + 1]?.tiedAbove;
+            return (
+              <div key={team.id} className="py-1.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="led text-[28px] sm:text-4xl leading-none truncate min-w-0">
+                    <span className="led-dim mr-3">{tied ? `T${pos}` : pos}</span>
+                    {d.teamsById[team.id]?.name}
+                  </div>
+                  <div className="flex items-center gap-4 sm:gap-10 shrink-0 led">
+                    <span className="hidden sm:inline text-2xl led-dim">
+                      {team.wins}-{team.losses}-{team.halves}
+                    </span>
+                    {anyLive && <span className="text-2xl led-dim w-10 text-right">{fmt(team.projected)}</span>}
+                    <span className="text-5xl sm:text-6xl leading-none w-12 sm:w-14 text-right">{fmt(team.points)}</span>
+                  </div>
+                </div>
+                {decidedBy && decidedBy !== "Team points" && (
+                  <div className="led led-dim text-lg leading-none mt-0.5">Level on points, lost tiebreak: {decidedBy}</div>
+                )}
               </div>
-              <div className="flex items-center gap-4 sm:gap-10 shrink-0 led">
-                <span className="hidden sm:inline text-2xl led-dim">
-                  {t.wins}-{t.losses}-{t.halves}
-                </span>
-                {anyLive && <span className="text-2xl led-dim w-10 text-right">{fmt(t.projected)}</span>}
-                <span className="text-5xl sm:text-6xl leading-none w-12 sm:w-14 text-right">{fmt(t.points)}</span>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <Card className="p-0 overflow-hidden">

@@ -2,13 +2,25 @@
 
 import { useMemo, useState } from "react";
 import { Button, Card, Field, Input, Select, strokeLabel } from "@/components/ui";
-import { newId, remove, removeMany, save, saveMany, saveRules, useEventData, type Round, type StoredMatch } from "@/lib/data";
+import {
+  newId,
+  remove,
+  removeMany,
+  roundKind,
+  save,
+  saveMany,
+  saveRules,
+  useEventData,
+  type Round,
+  type StoredMatch,
+} from "@/lib/data";
 import {
   computeMatch,
   DEFAULT_RULES,
   FORMAT_LABELS,
   isTeamFormat,
   matchStrokes,
+  POINTS,
   type Course,
   type HandicapRules,
   type Match,
@@ -119,7 +131,7 @@ function NewMatchForm({ data }: { data: Data }) {
   const [roundId, setRoundId] = useState("");
   const [format, setFormat] = useState<MatchFormat>("bestBall");
   const [segment, setSegment] = useState<Segment>("front");
-  const [points, setPoints] = useState(2);
+  const [points, setPoints] = useState<number>(POINTS.front2v2);
   const [teamA, setTeamA] = useState("");
   const [teamB, setTeamB] = useState("");
   const [pa, setPa] = useState<string[]>(["", ""]);
@@ -149,7 +161,8 @@ function NewMatchForm({ data }: { data: Data }) {
 
   const pickFormat = (f: MatchFormat) => {
     setFormat(f);
-    setPoints(f === "singles" ? 1 : 2);
+    setPoints(f === "singles" ? POINTS.back1v1 : POINTS.front2v2);
+    setSegment(f === "singles" ? "back" : "front");
   };
 
   const roster = (teamId: string) => players.filter((p) => p.teamId === teamId).sort((a, b) => a.name.localeCompare(b.name));
@@ -455,13 +468,14 @@ function TeamRow({ team, count }: { team: Team; count: number }) {
 
 export function RoundsSection({ data }: { data: Data }) {
   const { rounds, courses } = data;
-  const [r, setR] = useState<Omit<Round, "id" | "order">>({ name: "", date: "", courseId: "" });
+  const [r, setR] = useState<Omit<Round, "id" | "order">>({ name: "", date: "", courseId: "", kind: "team" });
   const { busy, msg, run } = useBusy();
+  const hasFinal = rounds.some((x) => roundKind(x) === "final");
   return (
     <div className="space-y-3">
       <Card className="space-y-3">
         <h2 className="font-display text-xl">Add round</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           <Field label="Name">
             <Input placeholder="Round 1" value={r.name} onChange={(e) => setR({ ...r, name: e.target.value })} />
           </Field>
@@ -478,13 +492,21 @@ export function RoundsSection({ data }: { data: Data }) {
               ))}
             </Select>
           </Field>
+          <Field label="Type">
+            <Select value={r.kind} onChange={(e) => setR({ ...r, kind: e.target.value as Round["kind"] })}>
+              <option value="team">Team match (counts for seeding)</option>
+              <option value="final" disabled={hasFinal}>
+                Final round (flights)
+              </option>
+            </Select>
+          </Field>
         </div>
         <Button
           disabled={!r.name.trim() || !r.courseId || busy}
           onClick={() =>
             run(async () => {
               await save("rounds", { ...r, id: newId(), order: rounds.length + 1 });
-              setR({ name: "", date: "", courseId: "" });
+              setR({ name: "", date: "", courseId: "", kind: "team" });
             }, "Round added.")
           }
         >
@@ -494,25 +516,70 @@ export function RoundsSection({ data }: { data: Data }) {
         <Msg msg={msg} />
       </Card>
       {rounds.map((round) => (
-        <Card key={round.id} className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="font-semibold">{round.name}</div>
-            <div className="text-sm text-muted">
-              {round.date || "No date"} · {courses.find((c) => c.id === round.courseId)?.name ?? "No course"}
-            </div>
-          </div>
-          <Button
-            variant="danger"
-            disabled={busy}
-            onClick={() => {
-              if (confirm(`Delete ${round.name}? Its matches will be hidden.`)) run(() => remove("rounds", round.id));
-            }}
-          >
-            Delete
-          </Button>
-        </Card>
+        <RoundRow key={round.id} round={round} data={data} hasOtherFinal={hasFinal && roundKind(round) !== "final"} />
       ))}
     </div>
+  );
+}
+
+function RoundRow({ round, data, hasOtherFinal }: { round: Round; data: Data; hasOtherFinal: boolean }) {
+  const { courses, players, teamsById } = data;
+  const { busy, msg, run } = useBusy();
+  const roster = [...players].filter((p) => p.teamId).sort((a, b) => a.name.localeCompare(b.name));
+  const update = (patch: Partial<Round>) => {
+    const next: Round = { ...round, ...patch };
+    if (!next.closestToPin) delete next.closestToPin;
+    return run(() => save("rounds", next), "Saved.");
+  };
+  return (
+    <Card className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="font-semibold">{round.name}</div>
+          <div className="text-sm text-muted">
+            {round.date || "No date"} · {courses.find((c) => c.id === round.courseId)?.name ?? "No course"}
+          </div>
+        </div>
+        <Button
+          variant="danger"
+          disabled={busy}
+          onClick={() => {
+            if (confirm(`Delete ${round.name}? Its matches will be hidden.`)) run(() => remove("rounds", round.id));
+          }}
+        >
+          Delete
+        </Button>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <Field label="Type">
+          <Select
+            value={roundKind(round)}
+            disabled={busy}
+            onChange={(e) => update({ kind: e.target.value as Round["kind"] })}
+          >
+            <option value="team">Team match (counts for seeding)</option>
+            <option value="final" disabled={hasOtherFinal}>
+              Final round (flights)
+            </option>
+          </Select>
+        </Field>
+        <Field label={`Closest to the pin (${POINTS.closestToPin} pt)`}>
+          <Select
+            value={round.closestToPin ?? ""}
+            disabled={busy}
+            onChange={(e) => update({ closestToPin: e.target.value || undefined })}
+          >
+            <option value="">Not decided yet</option>
+            {roster.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} ({teamsById[p.teamId ?? ""]?.name ?? "no team"})
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+      <Msg msg={msg} />
+    </Card>
   );
 }
 

@@ -5,6 +5,7 @@ import { SEGMENT_HOLES, FORMAT_LABELS, type MatchState, type Player, type Side, 
 import type { StoredMatch } from "@/lib/data";
 
 const SEG: Record<StoredMatch["segment"], string> = { front: "Front 9", back: "Back 9", full: "18" };
+const STAGE = { front: "Front 9", championship: "Final", consolation: "Consolation" } as const;
 
 export function sideNames(m: StoredMatch, s: Side, players: Record<string, Player>) {
   return m.sides[s].playerIds.map((id) => players[id]?.name ?? "?").join(" & ");
@@ -24,7 +25,7 @@ export default function MatchCard({
   href?: string;
 }) {
   const leader: Side | null = state.margin > 0 ? "A" : state.margin < 0 ? "B" : null;
-  const live = state.thru > 0 && !state.final;
+  const live = state.thru > 0 && !state.final && !state.awaitingPlayoff;
 
   const side = (s: Side) => (
     <div className={`flex-1 min-w-0 ${s === "B" ? "text-right" : ""}`}>
@@ -37,14 +38,17 @@ export default function MatchCard({
     <div className="bg-card border border-line rounded-xl p-3 space-y-2 hover:border-gold transition-colors">
       <div className="flex items-center justify-between text-xs text-muted">
         <span>
-          {FORMAT_LABELS[match.format]} · {SEG[match.segment]} · {match.points} pt{match.points === 1 ? "" : "s"}
+          {match.final
+            ? `Flight ${match.final.flight} · ${STAGE[match.final.stage]}`
+            : `${FORMAT_LABELS[match.format]} · ${SEG[match.segment]}`}{" "}
+          · {match.points} pt{match.points === 1 ? "" : "s"}
         </span>
         <span
           className={`px-2 py-0.5 rounded-full font-semibold ${
-            state.final ? "bg-pine text-ink" : live ? "bg-gold/30 text-ink" : "bg-sand-2"
+            state.final ? "bg-pine text-ink" : state.awaitingPlayoff ? "bg-gold text-card" : live ? "bg-gold/30 text-ink" : "bg-sand-2"
           }`}
         >
-          {state.final ? "Final" : live ? `Thru ${state.thru}` : "Not started"}
+          {state.final ? "Final" : state.awaitingPlayoff ? "Playoff" : live ? `Thru ${state.thru}` : "Not started"}
         </span>
       </div>
       <div className="flex items-center gap-3">
